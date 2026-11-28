@@ -2,6 +2,8 @@ import React from 'react';
 import { requirePageRole } from '@/lib/auth/guards';
 import { StudentShell } from '@/components/student/StudentShell';
 
+export const dynamic = 'force-dynamic';
+
 export default async function StudentLayout({
   children,
 }: {

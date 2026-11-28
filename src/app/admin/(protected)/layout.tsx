@@ -2,6 +2,8 @@ import React from 'react';
 import { requirePageRole } from '@/lib/auth/guards';
 import { AdminShell } from '@/components/admin/AdminShell';
 
+export const dynamic = 'force-dynamic';
+
 export default async function ProtectedAdminLayout({
   children,
 }: {

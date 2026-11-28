@@ -4,6 +4,8 @@ import { filterQueryPayloadSchema } from '@/lib/filter-engine/schema';
 import { executeStudentFilterQuery } from '@/lib/filter-engine/executor';
 import { computeAnalyticsAndSummary } from '@/lib/analytics/calculator';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   const guard = await requireApiRole('admin');
   if (!guard.ok) return guard.response;

@@ -11,6 +11,7 @@ export function getSupabasePublicEnv() {
 }
 
 export async function createServerSupabaseClient() {
+  const cookieStore = await cookies();
   const { url, anonKey } = getSupabasePublicEnv();
 
   if (!url || !anonKey) {
@@ -18,8 +19,6 @@ export async function createServerSupabaseClient() {
       'Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY environment variables.'
     );
   }
-
-  const cookieStore = await cookies();
 
   return createServerClient(url, anonKey, {
     cookies: {

@@ -7,6 +7,8 @@ import {
   upsertStudentRecord,
 } from '@/lib/student/persistence';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   const guard = await requireApiRole('student');
   if (!guard.ok) return guard.response;
