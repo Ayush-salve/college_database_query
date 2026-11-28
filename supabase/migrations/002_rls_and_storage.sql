@@ -64,6 +64,25 @@ ALTER TABLE public.student_skills ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.internship_experiences ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.internship_preferences ENABLE ROW LEVEL SECURITY;
 
+-- Grant Data API table privileges (RLS enforces row-level access)
+GRANT USAGE ON SCHEMA public TO authenticated, service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+    public.profiles,
+    public.students,
+    public.student_projects,
+    public.student_skills,
+    public.internship_experiences,
+    public.internship_preferences
+TO service_role;
+GRANT SELECT, INSERT, UPDATE ON TABLE public.profiles TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+    public.students,
+    public.student_projects,
+    public.student_skills,
+    public.internship_experiences,
+    public.internship_preferences
+TO authenticated;
+
 -- -----------------------------------------------------------------------------
 -- profiles policies
 -- -----------------------------------------------------------------------------

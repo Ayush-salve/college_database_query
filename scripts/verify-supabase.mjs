@@ -68,7 +68,8 @@ async function main() {
   for (const table of tables) {
     const { error } = await adminClient
       .from(table)
-      .select('id', { count: 'exact', head: true });
+      .select('id')
+      .limit(1);
     if (error) {
       throw new Error(
         `Table '${table}' check failed (${error.message}). Did you run supabase/migrations/001_initial_schema.sql and 002_rls_and_storage.sql?`
