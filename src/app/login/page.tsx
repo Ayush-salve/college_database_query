@@ -2,13 +2,11 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { ArrowLeft, Loader2, LogIn, UserCheck } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { useToast } from '@/components/ui/ToastProvider';
 
 export default function StudentLoginPage() {
-  const router = useRouter();
   const { showToast } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -44,8 +42,7 @@ export default function StudentLoginPage() {
         title: 'Welcome back!',
         description: 'Redirecting to your student dashboard...',
       });
-      router.push(data.redirectTo || '/student/dashboard');
-      router.refresh();
+      window.location.assign(data.redirectTo || '/student/dashboard');
     } catch {
       setError('Network error while signing in. Please try again.');
       setLoading(false);

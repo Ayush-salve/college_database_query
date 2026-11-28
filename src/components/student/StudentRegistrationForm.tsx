@@ -375,17 +375,29 @@ export function StudentRegistrationForm({
 
     if (mode === 'public_signup') {
       if (form.password.length < 8) {
-        setFormError('Password must be at least 8 characters long.');
+        const msg = 'Password must be at least 8 characters long.';
+        setFormError(msg);
+        showToast({ type: 'error', title: 'Validation Error', description: msg });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
       if (form.password !== form.confirmPassword) {
-        setFormError('Passwords do not match.');
+        const msg = 'Passwords do not match.';
+        setFormError(msg);
+        showToast({ type: 'error', title: 'Validation Error', description: msg });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
     }
 
     if (validationWarnings.length > 0) {
       setFormError(validationWarnings[0]);
+      showToast({
+        type: 'error',
+        title: 'Validation Error',
+        description: validationWarnings[0],
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -506,6 +518,7 @@ export function StudentRegistrationForm({
           title: 'Submission Error',
           description: data.error || 'Please check highlighted fields.',
         });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         setSubmitting(false);
         return;
       }
@@ -519,8 +532,7 @@ export function StudentRegistrationForm({
       if (onSuccess && data.student) {
         onSuccess(data.student);
       } else if (mode === 'public_signup') {
-        router.push(data.redirectTo || '/student/dashboard');
-        router.refresh();
+        window.location.assign(data.redirectTo || '/student/dashboard');
       } else if (mode === 'student_create' || mode === 'student_edit') {
         router.push('/student/registration');
         router.refresh();
@@ -1580,7 +1592,7 @@ export function StudentRegistrationForm({
               </label>
             </div>
           )}
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-2 lg:col-span-3">
             <label className="mb-1.5 block text-sm font-medium">Additional Comments</label>
             <textarea
               rows={3}

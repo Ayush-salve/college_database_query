@@ -2,13 +2,11 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { ArrowLeft, Loader2, Lock, ShieldCheck } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { useToast } from '@/components/ui/ToastProvider';
 
 export default function AdminLoginPage() {
-  const router = useRouter();
   const { showToast } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -48,8 +46,7 @@ export default function AdminLoginPage() {
         title: 'Administrator Verified',
         description: 'Redirecting to Admin Dashboard...',
       });
-      router.push(data.redirectTo || '/admin/dashboard');
-      router.refresh();
+      window.location.assign(data.redirectTo || '/admin/dashboard');
     } catch {
       setError('Network error while authenticating. Please try again.');
       setLoading(false);

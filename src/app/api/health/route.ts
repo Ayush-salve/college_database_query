@@ -4,6 +4,8 @@ import {
   getSupabasePublicEnv,
 } from '@/lib/supabase/server';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   const { url, anonKey } = getSupabasePublicEnv();
   const hasSecret = Boolean(
