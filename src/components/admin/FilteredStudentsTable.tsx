@@ -14,12 +14,15 @@ import {
 } from 'lucide-react';
 import type { StudentWithRelations } from '@/types/student';
 import type { SortableField } from '@/lib/filter-engine/schema';
+import type { SelectedSqlColumn } from '@/lib/filter-engine/manual-sql';
 import { StudentRegistrationView } from '@/components/student/StudentRegistrationView';
 import { StudentRegistrationForm } from '@/components/student/StudentRegistrationForm';
 import { useToast } from '@/components/ui/ToastProvider';
 
 interface FilteredStudentsTableProps {
   students: StudentWithRelations[];
+  customColumns?: SelectedSqlColumn[] | null;
+  customRows?: Record<string, unknown>[] | null;
   totalCount: number;
   page: number;
   pageSize: number;
@@ -46,8 +49,17 @@ const STATUS_BADGE_MAP: Record<string, string> = {
     'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
 };
 
+function formatCustomCell(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (Array.isArray(value)) return value.join(', ');
+  return String(value);
+}
+
 export function FilteredStudentsTable({
   students,
+  customColumns = null,
+  customRows = null,
   totalCount,
   page,
   pageSize,
@@ -60,6 +72,7 @@ export function FilteredStudentsTable({
   onExport,
   onRefresh,
 }: FilteredStudentsTableProps) {
+  const isCustomColumnView = Boolean(customColumns && customColumns.length > 0 && customRows);
   const { showToast } = useToast();
   const [viewingStudent, setViewingStudent] = useState<StudentWithRelations | null>(null);
   const [editingStudent, setEditingStudent] = useState<StudentWithRelations | null>(null);
@@ -157,51 +170,91 @@ export function FilteredStudentsTable({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
-              <tr>
-                <th className="px-4 py-3">Student ID</th>
-                <th
-                  className="cursor-pointer px-4 py-3 hover:text-brand-600"
-                  onClick={() => toggleSort('full_name')}
-                >
-                  Student Name
-                </th>
-                <th className="px-4 py-3">Email</th>
-                <th className="px-4 py-3">College</th>
-                <th className="px-4 py-3">Degree</th>
-                <th className="px-4 py-3">Branch</th>
-                <th
-                  className="cursor-pointer px-4 py-3 hover:text-brand-600"
-                  onClick={() => toggleSort('current_cgpa')}
-                >
-                  CGPA
-                </th>
-                <th
-                  className="cursor-pointer px-4 py-3 hover:text-brand-600"
-                  onClick={() => toggleSort('number_of_projects')}
-                >
-                  Projects
-                </th>
-                <th className="px-4 py-3">Experience</th>
-                <th className="px-4 py-3">Internship Status</th>
-                <th className="px-4 py-3">Domain</th>
-                <th
-                  className="cursor-pointer px-4 py-3 hover:text-brand-600"
-                  onClick={() => toggleSort('graduation_year')}
-                >
-                  Grad Year
-                </th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
+              {isCustomColumnView ? (
+                <tr>
+                  {customColumns!.map((col) => (
+                    <th key={col.key} className="whitespace-nowrap px-4 py-3 font-mono">
+                      {col.label}
+                    </th>
+                  ))}
+                </tr>
+              ) : (
+                <tr>
+                  <th className="px-4 py-3">Student ID</th>
+                  <th
+                    className="cursor-pointer px-4 py-3 hover:text-brand-600"
+                    onClick={() => toggleSort('full_name')}
+                  >
+                    Student Name
+                  </th>
+                  <th className="px-4 py-3">Email</th>
+                  <th className="px-4 py-3">College</th>
+                  <th className="px-4 py-3">Degree</th>
+                  <th className="px-4 py-3">Branch</th>
+                  <th
+                    className="cursor-pointer px-4 py-3 hover:text-brand-600"
+                    onClick={() => toggleSort('current_cgpa')}
+                  >
+                    CGPA
+                  </th>
+                  <th
+                    className="cursor-pointer px-4 py-3 hover:text-brand-600"
+                    onClick={() => toggleSort('number_of_projects')}
+                  >
+                    Projects
+                  </th>
+                  <th className="px-4 py-3">Experience</th>
+                  <th className="px-4 py-3">Internship Status</th>
+                  <th className="px-4 py-3">Domain</th>
+                  <th
+                    className="cursor-pointer px-4 py-3 hover:text-brand-600"
+                    onClick={() => toggleSort('graduation_year')}
+                  >
+                    Grad Year
+                  </th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              )}
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {loading ? (
                 Array.from({ length: 5 }).map((_, idx) => (
                   <tr key={idx} className="animate-pulse">
-                    <td colSpan={13} className="px-4 py-4">
+                    <td
+                      colSpan={isCustomColumnView ? customColumns!.length : 13}
+                      className="px-4 py-4"
+                    >
                       <div className="h-4 w-full rounded bg-slate-200 dark:bg-slate-800" />
                     </td>
                   </tr>
                 ))
+              ) : isCustomColumnView ? (
+                customRows!.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={customColumns!.length}
+                      className="px-4 py-12 text-center text-sm text-slate-500"
+                    >
+                      No student records match the current SQL query.
+                    </td>
+                  </tr>
+                ) : (
+                  customRows!.map((row, rowIdx) => (
+                    <tr
+                      key={rowIdx}
+                      className="transition hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                    >
+                      {customColumns!.map((col) => (
+                        <td
+                          key={col.key}
+                          className="whitespace-nowrap px-4 py-3 text-slate-800 dark:text-slate-200"
+                        >
+                          {formatCustomCell(row[col.key])}
+                        </td>
+                      ))}
+                    </tr>
+                  ))
+                )
               ) : students.length === 0 ? (
                 <tr>
                   <td colSpan={13} className="px-4 py-12 text-center text-sm text-slate-500">

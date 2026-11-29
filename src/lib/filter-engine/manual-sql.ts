@@ -218,6 +218,26 @@ function tokenizeSql(input: string): Token[] {
   return tokens;
 }
 
+export interface SelectedSqlColumn {
+  key: string;
+  label: string;
+}
+
+export interface ManualSqlResult extends ExecutedFilterResult {
+  selectedColumns: SelectedSqlColumn[] | null;
+  projectedRows: Record<string, unknown>[] | null;
+  allProjectedRows: Record<string, unknown>[] | null;
+}
+
+type SelectItem =
+  | { kind: 'star'; table?: string }
+  | {
+      kind: 'expr';
+      expr: ExprNode;
+      tableRefs: { table?: string; column: string }[];
+      label: string;
+    };
+
 type LiteralValue = string | number | boolean | null;
 
 type ExprNode =
@@ -280,6 +300,8 @@ class SqlParser {
   }
 
   parseStatement(tableAliasRef: { alias: string }): {
+    selectItems: SelectItem[];
+    distinct: boolean;
     wherePredicate: Predicate;
     orderBy: { column: string; asc: boolean }[];
     limit: number | null;
@@ -289,27 +311,10 @@ class SqlParser {
     }
 
     this.expectWord('SELECT');
+    const distinct = this.matchWord('DISTINCT');
 
-    // Skip SELECT projection until FROM (validates balanced parens)
-    let depth = 0;
-    let foundFrom = false;
-    while (!this.isAtEnd()) {
-      const t = this.peek()!;
-      if (t.type === 'punct' && t.value === '(') depth += 1;
-      else if (t.type === 'punct' && t.value === ')') {
-        depth -= 1;
-        if (depth < 0) throw new Error('Unmatched closing parenthesis in SELECT list.');
-      } else if (depth === 0 && t.type === 'word' && t.upper === 'FROM') {
-        this.consume();
-        foundFrom = true;
-        break;
-      }
-      this.consume();
-    }
-
-    if (!foundFrom) {
-      throw new Error('SQL query must include a FROM students clause.');
-    }
+    const selectItems = this.parseSelectList();
+    this.expectWord('FROM');
 
     // Parse table name: [public.]students [AS alias | alias]
     let tableTok = this.consume();
@@ -340,6 +345,24 @@ class SqlParser {
         !['WHERE', 'ORDER', 'LIMIT', 'OFFSET'].includes(next.upper)
       ) {
         tableAliasRef.alias = this.consume().value.toLowerCase();
+      }
+    }
+
+    // Validate table aliases and column names used in SELECT projection
+    for (const item of selectItems) {
+      if (item.kind === 'star') {
+        if (item.table && item.table !== tableAliasRef.alias && item.table !== 'students') {
+          throw new Error(`Unknown table alias '${item.table}' in SELECT list.`);
+        }
+      } else {
+        for (const ref of item.tableRefs) {
+          if (ref.table && ref.table !== tableAliasRef.alias && ref.table !== 'students') {
+            throw new Error(`Unknown table alias '${ref.table}' in SELECT list.`);
+          }
+          if (!STUDENT_COLUMNS.has(ref.column)) {
+            throw new Error(`Unknown column '${ref.column}' on students table.`);
+          }
+        }
       }
     }
 
@@ -386,7 +409,106 @@ class SqlParser {
       throw new Error(`Unexpected token '${this.peek()?.value}' in SQL query.`);
     }
 
-    return { wherePredicate, orderBy, limit };
+    return { selectItems, distinct, wherePredicate, orderBy, limit };
+  }
+
+  private parseSelectList(): SelectItem[] {
+    const items: SelectItem[] = [];
+    do {
+      if (this.matchPunct('*')) {
+        items.push({ kind: 'star' });
+        continue;
+      }
+
+      const next = this.peek();
+      if (
+        next &&
+        next.type === 'word' &&
+        this.peek(1)?.type === 'punct' &&
+        this.peek(1)?.value === '.' &&
+        this.peek(2)?.type === 'punct' &&
+        this.peek(2)?.value === '*'
+      ) {
+        const tbl = this.consume().value.toLowerCase();
+        this.consume(); // .
+        this.consume(); // *
+        items.push({ kind: 'star', table: tbl });
+        continue;
+      }
+
+      const tableRefs: { table?: string; column: string }[] = [];
+      const { expr, defaultLabel } = this.parseSelectExpr(tableRefs);
+      let label = defaultLabel;
+
+      if (this.matchWord('AS')) {
+        const aliasTok = this.consume();
+        if (aliasTok.type !== 'word') throw new Error('Expected column alias after AS.');
+        label = aliasTok.value;
+      } else {
+        const maybeAlias = this.peek();
+        if (
+          maybeAlias &&
+          maybeAlias.type === 'word' &&
+          maybeAlias.upper !== 'FROM'
+        ) {
+          label = this.consume().value;
+        }
+      }
+
+      items.push({ kind: 'expr', expr, tableRefs, label });
+    } while (this.matchPunct(','));
+
+    if (items.length === 0) {
+      throw new Error('SELECT list cannot be empty.');
+    }
+    return items;
+  }
+
+  private parseSelectExpr(
+    tableRefs: { table?: string; column: string }[]
+  ): { expr: ExprNode; defaultLabel: string } {
+    const t = this.peek();
+    if (!t) throw new Error('Unexpected end of SELECT list.');
+
+    if (
+      t.type === 'string' ||
+      t.type === 'number' ||
+      (t.type === 'word' && ['TRUE', 'FALSE', 'NULL'].includes(t.upper))
+    ) {
+      const lit = this.parseLiteral();
+      return { expr: { kind: 'literal', value: lit }, defaultLabel: String(lit ?? 'value') };
+    }
+
+    if (t.type === 'word' && t.upper === 'COALESCE') {
+      this.consume();
+      this.expectPunct('(');
+      const args: ExprNode[] = [];
+      do {
+        args.push(this.parseSelectExpr(tableRefs).expr);
+      } while (this.matchPunct(','));
+      this.expectPunct(')');
+      return { expr: { kind: 'coalesce', args }, defaultLabel: 'coalesce' };
+    }
+
+    const first = this.consume();
+    if (first.type !== 'word') {
+      throw new Error(`Expected column name in SELECT list, found '${first.value}'.`);
+    }
+
+    if (this.matchPunct('.')) {
+      const tbl = first.value.toLowerCase();
+      const colTok = this.consume();
+      if (colTok.type !== 'word') {
+        throw new Error(`Expected column name after '${first.value}.'.`);
+      }
+      const colName = colTok.value.toLowerCase();
+      tableRefs.push({ table: tbl, column: colName });
+      return { expr: { kind: 'column', table: tbl, name: colName }, defaultLabel: colName };
+    }
+
+    const colName = first.value.toLowerCase();
+    tableRefs.push({ column: colName });
+    return { expr: { kind: 'column', name: colName }, defaultLabel: colName };
   }
 
   private parseOr(mainAlias: string, tableName: string): Predicate {
@@ -823,7 +945,7 @@ export async function executeManualStudentSqlQuery(
   sql: string,
   page = 1,
   pageSize = 15
-): Promise<ExecutedFilterResult> {
+): Promise<ManualSqlResult> {
   const tokens = tokenizeSql(sql);
 
   for (const tok of tokens) {
@@ -835,7 +957,9 @@ export async function executeManualStudentSqlQuery(
   }
 
   const parser = new SqlParser(tokens);
-  const { wherePredicate, orderBy, limit } = parser.parseStatement({ alias: 'students' });
+  const { selectItems, distinct, wherePredicate, orderBy, limit } = parser.parseStatement({
+    alias: 'students',
+  });
 
   const adminSupabase = createAdminSupabaseClient();
   const { data, error } = await adminSupabase
@@ -900,15 +1024,66 @@ export async function executeManualStudentSqlQuery(
     });
   }
 
-  if (limit !== null) {
-    matched = matched.slice(0, limit);
+  const hasStar = selectItems.some((item) => item.kind === 'star');
+  let selectedColumns: SelectedSqlColumn[] | null = null;
+  let allProjectedRows: Record<string, unknown>[] | null = null;
+
+  if (!hasStar) {
+    const usedKeys = new Map<string, number>();
+    const exprItems = selectItems.filter(
+      (item): item is Extract<SelectItem, { kind: 'expr' }> => item.kind === 'expr'
+    );
+
+    selectedColumns = exprItems.map((item) => {
+      const base = item.label;
+      const count = usedKeys.get(base) || 0;
+      usedKeys.set(base, count + 1);
+      const key = count === 0 ? base : `${base}_${count + 1}`;
+      return { key, label: item.label };
+    });
+
+    allProjectedRows = matched.map((student) => {
+      const rawRow = student as unknown as Record<string, unknown>;
+      const projected: Record<string, unknown> = {};
+      exprItems.forEach((item, idx) => {
+        const colDef = selectedColumns![idx];
+        projected[colDef.key] = evalExpr(item.expr, rawRow);
+      });
+      return projected;
+    });
+
+    if (distinct) {
+      const seen = new Set<string>();
+      const uniqueRows: Record<string, unknown>[] = [];
+      const uniqueStudents: StudentWithRelations[] = [];
+      allProjectedRows.forEach((row, idx) => {
+        const sig = JSON.stringify(row);
+        if (!seen.has(sig)) {
+          seen.add(sig);
+          uniqueRows.push(row);
+          uniqueStudents.push(matched[idx]);
+        }
+      });
+      allProjectedRows = uniqueRows;
+      matched = uniqueStudents;
+    }
   }
 
-  const totalCount = matched.length;
+  if (limit !== null) {
+    matched = matched.slice(0, limit);
+    if (allProjectedRows) {
+      allProjectedRows = allProjectedRows.slice(0, limit);
+    }
+  }
+
+  const totalCount = allProjectedRows ? allProjectedRows.length : matched.length;
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const safePage = Math.min(page, totalPages);
   const start = (safePage - 1) * pageSize;
   const paginatedStudents = matched.slice(start, start + pageSize);
+  const projectedRows = allProjectedRows
+    ? allProjectedRows.slice(start, start + pageSize)
+    : null;
 
   return {
     allMatchingStudents: matched,
@@ -917,5 +1092,8 @@ export async function executeManualStudentSqlQuery(
     page: safePage,
     pageSize,
     totalPages,
+    selectedColumns,
+    projectedRows,
+    allProjectedRows,
   };
 }

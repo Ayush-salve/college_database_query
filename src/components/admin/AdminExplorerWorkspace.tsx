@@ -7,6 +7,7 @@ import type {
   FilterQueryPayload,
   SortableField,
 } from '@/lib/filter-engine/schema';
+import type { SelectedSqlColumn } from '@/lib/filter-engine/manual-sql';
 import { generateSqlQueryPreview } from '@/lib/filter-engine/sql-generator';
 import type { AnalyticsSummary } from '@/lib/analytics/calculator';
 import { FilterBuilderPanel } from '@/components/admin/FilterBuilderPanel';
@@ -49,6 +50,8 @@ export function AdminExplorerWorkspace({
   const [manualMode, setManualMode] = useState(false);
   const [manualSql, setManualSql] = useState('');
   const [manualError, setManualError] = useState<string | null>(null);
+  const [customColumns, setCustomColumns] = useState<SelectedSqlColumn[] | null>(null);
+  const [customRows, setCustomRows] = useState<Record<string, unknown>[] | null>(null);
 
   // Live SQL Preview updates immediately on every filter state change
   const currentPayload: FilterQueryPayload = useMemo(
@@ -89,6 +92,8 @@ export function AdminExplorerWorkspace({
           return;
         }
         setStudents(data.students);
+        setCustomColumns(null);
+        setCustomRows(null);
         setTotalCount(data.totalCount);
         setTotalPages(data.totalPages);
         setPage(data.page);
@@ -140,6 +145,8 @@ export function AdminExplorerWorkspace({
           return;
         }
         setStudents(data.students);
+        setCustomColumns(data.selectedColumns ?? null);
+        setCustomRows(data.projectedRows ?? null);
         setTotalCount(data.totalCount);
         setTotalPages(data.totalPages);
         setPage(data.page);
@@ -181,6 +188,8 @@ export function AdminExplorerWorkspace({
       setManualMode(true);
     } else {
       setManualMode(false);
+      setCustomColumns(null);
+      setCustomRows(null);
       setPage(1);
       runFilterQuery({ ...currentPayload, page: 1 });
     }
@@ -189,6 +198,8 @@ export function AdminExplorerWorkspace({
   const handleClearAll = () => {
     setManualMode(false);
     setManualError(null);
+    setCustomColumns(null);
+    setCustomRows(null);
     setCombinator('AND');
     setConditions([]);
     setSearch('');
@@ -310,6 +321,8 @@ export function AdminExplorerWorkspace({
       {/* 4. Filtered Student Data Table */}
       <FilteredStudentsTable
         students={students}
+        customColumns={manualMode ? customColumns : null}
+        customRows={manualMode ? customRows : null}
         totalCount={totalCount}
         page={page}
         pageSize={pageSize}

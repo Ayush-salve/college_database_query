@@ -82,36 +82,48 @@ export async function POST(request: Request) {
     }
 
     const { format, manualSql, ...filterPayload } = parsed.data;
-    const result = manualSql?.trim()
+    const manualResult = manualSql?.trim()
       ? await executeManualStudentSqlQuery(manualSql, 1, 200)
-      : await executeStudentFilterQuery({
-          ...filterPayload,
-          page: 1,
-          pageSize: 200,
-        });
+      : null;
+    const result =
+      manualResult ??
+      (await executeStudentFilterQuery({
+        ...filterPayload,
+        page: 1,
+        pageSize: 200,
+      }));
 
-    const rows = result.allMatchingStudents.map(mapStudentToExportRow);
+    const customColumns = manualResult?.selectedColumns ?? null;
+    const rows =
+      customColumns && manualResult?.allProjectedRows
+        ? manualResult.allProjectedRows
+        : result.allMatchingStudents.map(mapStudentToExportRow);
     const timestamp = new Date().toISOString().slice(0, 10);
 
     if (format === 'csv') {
-      const headers =
-        rows.length > 0
-          ? Object.keys(rows[0])
-          : [
-              'enrollment_number',
-              'full_name',
-              'email',
-              'mobile',
-              'college_name',
-              'degree',
-              'branch',
-              'current_cgpa',
-              'internship_status',
-              'graduation_year',
-            ];
+      const headers = customColumns
+        ? customColumns.map((c) => c.key)
+        : rows.length > 0
+        ? Object.keys(rows[0])
+        : [
+            'enrollment_number',
+            'full_name',
+            'email',
+            'mobile',
+            'college_name',
+            'degree',
+            'branch',
+            'current_cgpa',
+            'internship_status',
+            'graduation_year',
+          ];
+
+      const headerLine = customColumns
+        ? customColumns.map((c) => escapeCsvCell(c.label)).join(',')
+        : headers.join(',');
 
       const csvLines = [
-        headers.join(','),
+        headerLine,
         ...rows.map((row) =>
           headers.map((h) => escapeCsvCell((row as Record<string, unknown>)[h])).join(',')
         ),
@@ -133,7 +145,13 @@ export async function POST(request: Request) {
 
     const sheet = workbook.addWorksheet('Filtered Students');
 
-    const columns = [
+    const columns = customColumns
+      ? customColumns.map((c) => ({
+          header: c.label,
+          key: c.key,
+          width: 24,
+        }))
+      : [
       { header: 'Enrollment No.', key: 'enrollment_number', width: 20 },
       { header: 'Full Name', key: 'full_name', width: 24 },
       { header: 'Email', key: 'email', width: 28 },
@@ -165,7 +183,7 @@ export async function POST(request: Request) {
       { header: 'Technical Skills', key: 'technical_skills', width: 32 },
       { header: 'LinkedIn', key: 'linkedin_url', width: 30 },
       { header: 'GitHub', key: 'github_url', width: 30 },
-    ];
+        ];
 
     sheet.columns = columns;
     sheet.getRow(1).font = { bold: true };

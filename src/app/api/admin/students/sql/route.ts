@@ -32,6 +32,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       students: result.paginatedStudents,
+      selectedColumns: result.selectedColumns,
+      projectedRows: result.projectedRows,
       totalCount: result.totalCount,
       page: result.page,
       pageSize: result.pageSize,
