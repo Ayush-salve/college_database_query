@@ -46,6 +46,10 @@ export function AdminExplorerWorkspace({
   const [analytics, setAnalytics] = useState<AnalyticsSummary>(initialAnalytics);
   const [loading, setLoading] = useState(false);
 
+  const [manualMode, setManualMode] = useState(false);
+  const [manualSql, setManualSql] = useState('');
+  const [manualError, setManualError] = useState<string | null>(null);
+
   // Live SQL Preview updates immediately on every filter state change
   const currentPayload: FilterQueryPayload = useMemo(
     () => ({
@@ -104,19 +108,87 @@ export function AdminExplorerWorkspace({
 
   const isFirstMount = useRef(true);
 
+  const runManualSqlQuery = useCallback(
+    async (targetPage = 1, sqlOverride?: string) => {
+      const sqlToRun = (sqlOverride ?? manualSql).trim();
+      if (!sqlToRun) {
+        setManualError('Please enter a SQL SELECT query.');
+        return;
+      }
+
+      setLoading(true);
+      setManualError(null);
+      try {
+        const res = await fetch('/api/admin/students/sql', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sql: sqlToRun,
+            page: targetPage,
+            pageSize,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const msg = data.error || 'Could not execute SQL query.';
+          setManualError(msg);
+          showToast({
+            type: 'error',
+            title: 'SQL Query Error',
+            description: msg,
+          });
+          return;
+        }
+        setStudents(data.students);
+        setTotalCount(data.totalCount);
+        setTotalPages(data.totalPages);
+        setPage(data.page);
+        setAnalytics(data.analytics);
+      } catch {
+        const msg = 'Failed to reach SQL execution API.';
+        setManualError(msg);
+        showToast({
+          type: 'error',
+          title: 'Network Error',
+          description: msg,
+        });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [manualSql, showToast]
+  );
+
   // Reactive re-query when search, sort, or page changes (debounced for search)
   useEffect(() => {
     if (isFirstMount.current) {
       isFirstMount.current = false;
       return;
     }
+    if (manualMode) return;
     const timer = setTimeout(() => {
       runFilterQuery();
     }, 250);
     return () => clearTimeout(timer);
-  }, [search, sortBy, sortOrder, page, conditions, combinator, runFilterQuery]);
+  }, [search, sortBy, sortOrder, page, conditions, combinator, manualMode, runFilterQuery]);
+
+  const handleToggleManualMode = (enable: boolean) => {
+    setManualError(null);
+    if (enable) {
+      if (!manualSql.trim()) {
+        setManualSql(liveSqlPreview.sql);
+      }
+      setManualMode(true);
+    } else {
+      setManualMode(false);
+      setPage(1);
+      runFilterQuery({ ...currentPayload, page: 1 });
+    }
+  };
 
   const handleClearAll = () => {
+    setManualMode(false);
+    setManualError(null);
     setCombinator('AND');
     setConditions([]);
     setSearch('');
@@ -181,32 +253,54 @@ export function AdminExplorerWorkspace({
         sortOrder={sortOrder}
         loading={loading}
         onChangeCombinator={(c) => {
+          setManualMode(false);
+          setManualError(null);
           setCombinator(c);
           setPage(1);
         }}
         onChangeConditions={(next) => {
+          setManualMode(false);
+          setManualError(null);
           setConditions(next);
           setPage(1);
         }}
         onChangeSearch={(s) => {
+          setManualMode(false);
+          setManualError(null);
           setSearch(s);
           setPage(1);
         }}
         onChangeSort={(sb, so) => {
+          setManualMode(false);
+          setManualError(null);
           setSortBy(sb);
           setSortOrder(so);
           setPage(1);
         }}
-        onApply={() => runFilterQuery()}
+        onApply={() => {
+          setManualMode(false);
+          setManualError(null);
+          runFilterQuery();
+        }}
         onClearAll={handleClearAll}
       />
 
-      {/* 2. Automatic SQL Query Generator */}
+      {/* 2. Automatic SQL Query Generator / Manual SQL Editor */}
       <SqlQueryViewer
         sql={liveSqlPreview.sql}
         hasActiveFilters={liveSqlPreview.hasActiveFilters}
         activeFilterCount={liveSqlPreview.activeFilterCount}
         onReset={handleClearAll}
+        isManualMode={manualMode}
+        manualSql={manualSql}
+        manualError={manualError}
+        runningManual={loading}
+        onToggleManualMode={handleToggleManualMode}
+        onChangeManualSql={(next) => {
+          setManualSql(next);
+          if (manualError) setManualError(null);
+        }}
+        onRunManualSql={() => runManualSqlQuery(1)}
       />
 
       {/* 3. Reactive Top KPI Summary */}
@@ -222,13 +316,20 @@ export function AdminExplorerWorkspace({
         loading={loading}
         sortBy={sortBy}
         sortOrder={sortOrder}
-        onPageChange={setPage}
+        onPageChange={(nextPage) => {
+          setPage(nextPage);
+          if (manualMode) {
+            runManualSqlQuery(nextPage);
+          }
+        }}
         onSortChange={(sb, so) => {
+          setManualMode(false);
+          setManualError(null);
           setSortBy(sb);
           setSortOrder(so);
         }}
         onExport={handleExport}
-        onRefresh={() => runFilterQuery()}
+        onRefresh={() => (manualMode ? runManualSqlQuery(page) : runFilterQuery())}
       />
 
       {/* 5. Automatic Data Summary & Insights */}
