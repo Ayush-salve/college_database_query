@@ -42,7 +42,6 @@ export async function middleware(request: NextRequest) {
 
   const isStudentRoute = pathname.startsWith('/student');
   const isAdminRoute = pathname.startsWith('/admin') && pathname !== '/admin/login';
-  const isLoginPage = pathname === '/login' || pathname === '/admin/login';
 
   if (!user) {
     if (isAdminRoute) {
@@ -81,10 +80,12 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/admin/dashboard', request.url));
   }
 
-  if (isLoginPage && role) {
-    return NextResponse.redirect(
-      new URL(role === 'admin' ? '/admin/dashboard' : '/student/dashboard', request.url)
-    );
+  if (pathname === '/login' && role === 'student') {
+    return NextResponse.redirect(new URL('/student/dashboard', request.url));
+  }
+
+  if (pathname === '/admin/login' && role === 'admin') {
+    return NextResponse.redirect(new URL('/admin/dashboard', request.url));
   }
 
   return response;

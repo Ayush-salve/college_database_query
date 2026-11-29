@@ -4,10 +4,12 @@ import { z } from 'zod';
 import { requireApiRole } from '@/lib/auth/guards';
 import { filterQueryPayloadSchema } from '@/lib/filter-engine/schema';
 import { executeStudentFilterQuery } from '@/lib/filter-engine/executor';
+import { executeManualStudentSqlQuery } from '@/lib/filter-engine/manual-sql';
 import type { StudentWithRelations } from '@/types/student';
 
 const exportRequestSchema = filterQueryPayloadSchema.extend({
   format: z.enum(['csv', 'xlsx']).default('csv'),
+  manualSql: z.string().optional(),
 });
 
 function escapeCsvCell(value: unknown): string {
@@ -79,12 +81,14 @@ export async function POST(request: Request) {
       );
     }
 
-    const { format, ...filterPayload } = parsed.data;
-    const result = await executeStudentFilterQuery({
-      ...filterPayload,
-      page: 1,
-      pageSize: 200,
-    });
+    const { format, manualSql, ...filterPayload } = parsed.data;
+    const result = manualSql?.trim()
+      ? await executeManualStudentSqlQuery(manualSql, 1, 200)
+      : await executeStudentFilterQuery({
+          ...filterPayload,
+          page: 1,
+          pageSize: 200,
+        });
 
     const rows = result.allMatchingStudents.map(mapStudentToExportRow);
     const timestamp = new Date().toISOString().slice(0, 10);

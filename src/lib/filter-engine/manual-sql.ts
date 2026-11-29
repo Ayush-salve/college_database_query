@@ -812,7 +812,7 @@ function likePatternToRegex(pattern: string, caseInsensitive: boolean): RegExp {
     else regexStr += ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
   regexStr += '$';
-  return new RegExp(regexStr, caseInsensitive ? 'i' : '');
+  return new RegExp(regexStr, caseInsensitive ? 'is' : 's');
 }
 
 /**

@@ -204,6 +204,7 @@ export function AdminExplorerWorkspace({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...currentPayload,
+          ...(manualMode && manualSql.trim() ? { manualSql } : {}),
           format,
         }),
       });
