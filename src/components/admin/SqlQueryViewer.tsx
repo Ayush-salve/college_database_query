@@ -112,7 +112,7 @@ export function SqlQueryViewer({
             </h3>
             <p className="text-[11px] text-slate-400">
               {isManualMode
-                ? 'Write a read-only SELECT query against students (Ctrl+Enter to run)'
+                ? 'Table columns update live as your SELECT query changes (Ctrl+Enter or Run Query for errors)'
                 : hasActiveFilters
                 ? `Reflecting ${activeFilterCount} active filter condition${
                     activeFilterCount === 1 ? '' : 's'

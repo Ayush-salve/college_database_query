@@ -114,14 +114,14 @@ export function AdminExplorerWorkspace({
   const isFirstMount = useRef(true);
 
   const runManualSqlQuery = useCallback(
-    async (targetPage = 1, sqlOverride?: string) => {
+    async (targetPage = 1, sqlOverride?: string, silent = false) => {
       const sqlToRun = (sqlOverride ?? manualSql).trim();
       if (!sqlToRun) {
-        setManualError('Please enter a SQL SELECT query.');
+        if (!silent) setManualError('Please enter a SQL SELECT query.');
         return;
       }
 
-      setLoading(true);
+      if (!silent) setLoading(true);
       setManualError(null);
       try {
         const res = await fetch('/api/admin/students/sql', {
@@ -135,13 +135,15 @@ export function AdminExplorerWorkspace({
         });
         const data = await res.json();
         if (!res.ok) {
-          const msg = data.error || 'Could not execute SQL query.';
-          setManualError(msg);
-          showToast({
-            type: 'error',
-            title: 'SQL Query Error',
-            description: msg,
-          });
+          if (!silent) {
+            const msg = data.error || 'Could not execute SQL query.';
+            setManualError(msg);
+            showToast({
+              type: 'error',
+              title: 'SQL Query Error',
+              description: msg,
+            });
+          }
           return;
         }
         setStudents(data.students);
@@ -152,19 +154,32 @@ export function AdminExplorerWorkspace({
         setPage(data.page);
         setAnalytics(data.analytics);
       } catch {
-        const msg = 'Failed to reach SQL execution API.';
-        setManualError(msg);
-        showToast({
-          type: 'error',
-          title: 'Network Error',
-          description: msg,
-        });
+        if (!silent) {
+          const msg = 'Failed to reach SQL execution API.';
+          setManualError(msg);
+          showToast({
+            type: 'error',
+            title: 'Network Error',
+            description: msg,
+          });
+        }
       } finally {
-        setLoading(false);
+        if (!silent) setLoading(false);
       }
     },
     [manualSql, showToast]
   );
+
+  // Live-update table columns & rows as manual SQL query changes (debounced)
+  useEffect(() => {
+    if (!manualMode) return;
+    const trimmed = manualSql.trim();
+    if (!trimmed) return;
+    const timer = setTimeout(() => {
+      runManualSqlQuery(1, trimmed, true);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [manualMode, manualSql, runManualSqlQuery]);
 
   // Reactive re-query when search, sort, or page changes (debounced for search)
   useEffect(() => {
@@ -182,10 +197,12 @@ export function AdminExplorerWorkspace({
   const handleToggleManualMode = (enable: boolean) => {
     setManualError(null);
     if (enable) {
+      const nextSql = manualSql.trim() ? manualSql : liveSqlPreview.sql;
       if (!manualSql.trim()) {
-        setManualSql(liveSqlPreview.sql);
+        setManualSql(nextSql);
       }
       setManualMode(true);
+      runManualSqlQuery(1, nextSql, true);
     } else {
       setManualMode(false);
       setCustomColumns(null);
